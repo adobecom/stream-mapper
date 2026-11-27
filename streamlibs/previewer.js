@@ -217,42 +217,51 @@ async function paintHtmlOnPage() {
   document.body.prepend(headerEle);
 }
 
+function getStreamConfigFromQueryParams() {
+  const source = getQueryParam('source');
+  const target = getQueryParam('target');
+  const isSourceDa = source?.toLowerCase() === 'da';
+  const isTargetDa = target?.toLowerCase() === 'da';
+  const rawPageUrl = getQueryParam('pageUrl') || getQueryParam('page_url');
+  const rawContentUrl = getQueryParam('contentUrl');
+  const rawTargetUrl = getQueryParam('targetUrl');
+  return {
+    source,
+    contentUrl: isSourceDa ? normalizeDaPath(rawContentUrl) : rawContentUrl,
+    target,
+    targetUrl: isTargetDa ? normalizeDaPath(rawTargetUrl) : rawTargetUrl,
+    pageUrl: normalizeDaPath(rawPageUrl) || null,
+    token: getQueryParam('token'),
+    profileId: getQueryParam('profileId') || getQueryParam('profile_id'),
+    collabId: getQueryParam('collabId') || getQueryParam('collab_id'),
+    operation: getQueryParam('operation') || 'create',
+    preflightUrl: getQueryParam('preflightUrl'),
+    selectedPageBlocks: getQueryParam('selectedPageBlock') ? getQueryParam('selectedPageBlock').split(',') : [],
+    selectedPageBlockIndices: getQueryParam('selectedPageBlockIndex') ? getQueryParam('selectedPageBlockIndex').split(',') : [],
+    reviewId: getQueryParam('reviewId') || getQueryParam('reviewid'),
+    startReview: getQueryParam('startReview') || getQueryParam('startreview'),
+    inlineEditingAllowed: getQueryParam('inlineEditingAllowed'),
+    collabRole: getQueryParam('collabRole'),
+  };
+}
+
 async function requestStreamConfigFromParent() {
   const storeId = getQueryParam('storeId');
 
-  // If there is no parent window or no storeId, fall back to query params (legacy behavior)
   if (!window.parent || window.parent === window || !storeId) {
-    const source = getQueryParam('source');
-    const target = getQueryParam('target');
-    const isSourceDa = source?.toLowerCase() === 'da';
-    const isTargetDa = target?.toLowerCase() === 'da';
-    const rawPageUrl = getQueryParam('pageUrl') || getQueryParam('page_url');
-    const rawContentUrl = getQueryParam('contentUrl');
-    const rawTargetUrl = getQueryParam('targetUrl');
-    return {
-      source,
-      contentUrl: isSourceDa ? normalizeDaPath(rawContentUrl) : rawContentUrl,
-      target,
-      targetUrl: isTargetDa ? normalizeDaPath(rawTargetUrl) : rawTargetUrl,
-      pageUrl: normalizeDaPath(rawPageUrl) || null,
-      token: getQueryParam('token'),
-      profileId: getQueryParam('profileId') || getQueryParam('profile_id'),
-      collabId: getQueryParam('collabId') || getQueryParam('collab_id'),
-      operation: getQueryParam('operation') || 'create',
-      preflightUrl: getQueryParam('preflightUrl'),
-      selectedPageBlocks: getQueryParam('selectedPageBlock') ? getQueryParam('selectedPageBlock').split(',') : [],
-      selectedPageBlockIndices: getQueryParam('selectedPageBlockIndex') ? getQueryParam('selectedPageBlockIndex').split(',') : [],
-      reviewId: getQueryParam('reviewId') || getQueryParam('reviewid'),
-      startReview: getQueryParam('startReview') || getQueryParam('startreview'),
-      inlineEditingAllowed: getQueryParam('inlineEditingAllowed'),
-      collabRole: getQueryParam('collabRole'),
-    };
+    return getStreamConfigFromQueryParams();
   }
 
   const allowedOrigins = CONFIG[getMapperEnv()].streamMapper.allowMessagesFromDomains || [];
 
   // Ask parent for preview parameters using storeId
   return new Promise((resolve) => {
+    const timeoutId = window.setTimeout(() => {
+      window.removeEventListener('message', handler);
+      console.warn('Timed out waiting for STREAM_PREVIEW_PARAMS; using query parameters.');
+      resolve(getStreamConfigFromQueryParams());
+    }, 5000);
+
     const handler = (event) => {
       const isOriginAllowed = allowedOrigins.some((pattern) => {
         const regex = new RegExp(`^${pattern.replace('*', '.*')}$`);
@@ -264,6 +273,7 @@ async function requestStreamConfigFromParent() {
       if (data.type !== 'STREAM_PREVIEW_PARAMS') return;
       if (data.storeId && data.storeId !== storeId) return;
 
+      window.clearTimeout(timeoutId);
       window.removeEventListener('message', handler);
       const params = data.params || {};
       const isSourceDa = params.source?.toLowerCase() === 'da';
