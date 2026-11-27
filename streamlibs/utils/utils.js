@@ -222,6 +222,9 @@ export function getMapperEnv() {
   if (mapperOrigin.includes('https://dev02--')) return 'dev02';
   if (mapperOrigin.includes('https://stage--')) return 'stage';
   if (mapperOrigin.includes('https://main--')) return 'prod';
+  // A mapper served locally (`aem up`, http://localhost:3000) talks to a locally running Stream —
+  // the dev02 config — so no public page ever has to reach localhost (Chrome's local-network rule).
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(mapperOrigin)) return 'dev02';
   return 'dev';
 }
 
